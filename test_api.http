@@ -1,0 +1,146 @@
+### API 测试示例 - 使用 REST Client
+
+## 1. 注册LLM实例
+POST http://localhost:8000/llm/register
+Content-Type: application/json
+
+{
+    "api_key": "{{DOUBAO_API_KEY}}",
+    "api_url": "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
+    "model": "doubao-1-5-pro-32k-250115"
+}
+
+### 响应示例
+# {
+#     "llm_id": "f47ac10b-58cc-4372-a567-0e02b2c3d479"
+# }
+
+---
+
+## 2. 纯文本问答 - 用户问一个问题
+POST http://localhost:8000/qa/text
+Content-Type: application/json
+
+{
+    "llm_id": "f47ac10b-58cc-4372-a567-0e02b2c3d479",
+    "text": "我的番茄叶子上出现了白色粉末状物质，这是什么病害？应该如何防治？"
+}
+
+### 响应示例
+# {
+#     "input_type": "text_only",
+#     "optimized_prompt": "请根据以下用户描述，诊断可能的农作物病虫害:\n\n用户描述:\n我的番茄叶子上出现了白色粉末状物质，这是什么病害？应该如何防治?\n\n请详细分析并提供诊断和防治建议。",
+#     "response": "这是番茄白粉病...",
+#     "success": true
+# }
+
+---
+
+## 3. 上传图像和文本
+POST http://localhost:8000/api/upload
+Content-Type: multipart/form-data; boundary=----WebKitFormBoundary
+
+------WebKitFormBoundary
+Content-Disposition: form-data; name="text"
+
+我的玉米叶子出现了这样的症状
+------WebKitFormBoundary
+Content-Disposition: form-data; name="images"; filename="corn_leaf.jpg"
+Content-Type: image/jpeg
+
+< ./test_images/corn_leaf.jpg
+------WebKitFormBoundary--
+
+### 响应示例
+# {
+#     "request_id": "550e8400-e29b-41d4-a716-446655440000",
+#     "text_saved": true,
+#     "images_saved": ["550e8400-e29b-41d4-a716-446655440000_corn_leaf.jpg"]
+# }
+
+---
+
+## 4. 纯图像问答 - 基于第3步上传的图像
+POST http://localhost:8000/qa/image
+Content-Type: application/json
+
+{
+    "llm_id": "f47ac10b-58cc-4372-a567-0e02b2c3d479",
+    "request_id": "550e8400-e29b-41d4-a716-446655440000"
+}
+
+### 响应示例
+# {
+#     "request_id": "550e8400-e29b-41d4-a716-446655440000",
+#     "input_type": "image_only",
+#     "yolo_results": [
+#         {
+#             "success": true,
+#             "detections": [
+#                 {
+#                     "class_name": "rust_disease",
+#                     "confidence": 0.92,
+#                     "bbox": [100, 50, 250, 200]
+#                 }
+#             ],
+#             "summary": "检测到以下病虫害: 锈病(1个)。最可能的病虫害是锈病(置信度: 92%)"
+#         }
+#     ],
+#     "optimized_prompt": "请根据以下图像分析结果，诊断农作物病虫害:\n\nYOLO图像分析结果:\n检测到以下病虫害: 锈病(1个)...",
+#     "response": "根据YOLO检测结果，您的玉米叶子患有锈病...",
+#     "success": true
+# }
+
+---
+
+## 5. 文本+图像问答 - 基于第3步上传的文件
+POST http://localhost:8000/qa/text-and-images
+Content-Type: application/json
+
+{
+    "llm_id": "f47ac10b-58cc-4372-a567-0e02b2c3d479",
+    "text": "这几天天气比较潮湿，请帮我诊断一下",
+    "request_id": "550e8400-e29b-41d4-a716-446655440000"
+}
+
+### 响应示例
+# {
+#     "request_id": "550e8400-e29b-41d4-a716-446655440000",
+#     "input_type": "text_and_images",
+#     "yolo_results": [{...}],
+#     "optimized_prompt": "请根据以下信息，诊断农作物病虫害:\n\nYOLO图像分析结果:\n检测到以下病虫害...\n\n用户补充描述:\n这几天天气比较潮湿，请帮我诊断一下\n\n请结合图像识别结果和用户描述...",
+#     "response": "根据YOLO检测和您的描述，结合潮湿的天气条件，您的作物可能患有...",
+#     "success": true
+# }
+
+---
+
+## 完整工作流示例
+
+### 场景: 农民上传玉米病害照片和描述
+1. 首先注册LLM并记录llm_id
+2. 上传图像和文本，记录request_id
+3. 调用 /qa/text-and-images 进行诊断
+4. 获得YOLO检测结果 + 优化提示词 + LLM诊断建议
+
+---
+
+## 预期数据流
+
+```
+用户输入（图像+文本）
+    ↓
+上传到 /api/upload
+    ↓
+获得 request_id
+    ↓
+POST /qa/text-and-images (携带 request_id + text + llm_id)
+    ↓
+系统内部处理：
+  1. 查找图像文件
+  2. YOLO检测 → 获得病虫害类别和置信度
+  3. 提示词优化器 → 结合YOLO结果和用户文本
+  4. 调用LLM DouBao → 获得诊断建议
+    ↓
+返回完整响应（YOLO结果 + 优化后的提示词 + LLM诊断）
+```
