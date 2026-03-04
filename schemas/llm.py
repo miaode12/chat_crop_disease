@@ -3,10 +3,21 @@ from typing import Optional, List, Dict, Any
 
 
 class LLMConfig(BaseModel):
+    backend: str 
+
+    #Coze注册
+    user_id:str = Field(default="123456")
+    bot_id: str = Field(default="7611085873278664758")
+    coze_api_token:str=Field(
+        default='pat_4o7XwZj7atJjTZO2pgu2difIPUMMgFooRfKRwZ3OQvIbg5XqnQQ3jucCiVUffn79'
+    ) 
+
+    #豆包注册
     api_key: str = Field(..., description="Doubao API Key")
     api_url: str = Field(
         default="https://ark.cn-beijing.volces.com/api/v3/chat/completions"
     )
+
     model: str = Field(
         default="doubao-1-5-pro-32k-250115"
     )
